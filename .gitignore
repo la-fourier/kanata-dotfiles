@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.backup*
+*.vor-*
+*.log
+.cache/
+# rechnerspezifisch, gehört nicht ins Repo
+profil
+*.local
+.DS_Store

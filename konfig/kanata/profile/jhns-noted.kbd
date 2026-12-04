@@ -1,0 +1,834 @@
+;; ============================================================================
+;; jhns-noted.kbd – Surface Pro 7 Type Cover (DE) – Kanata 1.12
+;;
+;; VORAUSSETZUNG: xkb-Layout "de" (normales QWERTZ). Kanata schickt die passenden
+;; deutschen Tastencodes → Umlaute, ß und Sonderzeichen gehen in JEDER App.
+;; Ziffern kommen als normale Zifferntasten (nicht Keypad) → unabhängig von NumLock.
+;; Nur Griechisch und ſ … laufen über Unicode-Eingabe (Strg+Shift+U, nur GTK-Apps).
+;;
+;; Belegung von Ebene 3/4/5 exakt nach xkeyboard-config de(noted) / de(neo_base).
+;; Übersicht mit Bildern: ~/.config/kanata/EBENEN.md
+;;
+;; LAYOUT-WECHSEL: F7 (reihum: QWERTZ → Noted → Noted⇧ → QWERTZ), Anzeige in Waybar.
+;;   QWERTY (US) nur über Sway: Super+Strg+Leertaste / Super+Strg+Shift+Leertaste
+;;   (~/.config/sway/scripts/layout.sh; layout-sync.py stellt xkb dabei auf "us").
+;;
+;; EBENEN-TASTEN: antippen = gilt für die nächste Taste (One-Shot, 2 s)
+;;                halten   = gilt solange gehalten (zum Navigieren, Ziffern tippen …)
+;;
+;; PHYSISCHES LAYOUT (kanata-Namen = US-Tastencodes):
+;;   R0(14): esc f1 … f12 del
+;;   R1(14): grv 1 … 0 - = bspc                 (^ 1 … 0 ß ´ ⌫)
+;;   R2(13): tab q w e r t y u i o p [ ]        (Tab Q W E R T Z U I O P Ü +)
+;;   R3(14): caps a s d f g h j k l ; ' \ ret   (⇪ A … L Ö Ä # ⏎)
+;;   R4(13): lsft 102d z x c v b n m , . / rsft (⇧ < Y X C V B N M , . - ⇧)
+;;   R5( 6): lctl lmet lalt spc ralt up
+;;   R6( 3): left down rght
+;; ============================================================================
+
+(defcfg
+  linux-dev /dev/input/by-id/usb-Microsoft_Surface_Type_Cover-event-kbd
+  process-unmapped-keys no
+  ;; Tasten, die nicht in defsrc stehen, werden gesperrt (nicht ans System durchgereicht).
+  block-unmapped-keys yes
+  ;; Unicode-Eingabe (Strg+Shift+U …) mit Leertaste statt Enter beenden:
+  ;; In Apps ohne Unicode-Eingabe (Signal, Element …) würde Enter sonst die Nachricht abschicken.
+  linux-unicode-termination space
+  ;; Ebenenwechsel nicht ins Log schreiben (waren 12 Zeilen pro Wechsel, Log wuchs auf >150 000 Zeilen).
+  ;; Waybar/layout-sync bekommen die Wechsel weiterhin über TCP.
+  log-layer-changes no
+)
+
+(defsrc
+  esc  f1   f2   f3   f4   f5   f6   f7   f8   f9   f10  f11  f12  del
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]
+  caps a    s    d    f    g    h    j    k    l    ;    '    \    ret
+  lsft 102d z    x    c    v    b    n    m    ,    .    /    rsft
+  lctl lmet lalt                spc                    ralt up
+  left down rght
+  ;; Hardware-Tasten des Type Covers (bleiben in jeder Ebene unverändert)
+  mute vold volu brdn brup pp prev next home end pgup pgdn ins prnt
+)
+
+(defvar
+  os 2000     ;; One-Shot-Zeit (ms)
+  tt 200      ;; Tipp-/Halte-Grenze (ms)
+)
+
+(defvirtualkeys
+  vk-nav (layer-while-held fest-nav)
+  vk-win (layer-while-held fest-win)
+  vk-maus (layer-while-held fest-maus)
+  vk-fn  (layer-while-held fest-fn)
+  ;; MAUS-Modus: Tasten „festhalten an/aus“ (Ziehen ohne Halten)
+  vk-zieh mlft                  ;; linke Maustaste gedrückt halten
+  vk-fverschieb (multi lmet mlft) ;; Super + linke Taste = Fenster verschieben
+  vk-fgroesse  (multi lmet mrgt)  ;; Super + rechte Taste = Fenstergröße ändern
+  ;; Feststellen von Mod3/Mod4 (Noted bzw. Noted⇧)
+  vk-l3n (layer-while-held l3)
+  vk-l4n (layer-while-held l4)
+  vk-l3s (layer-while-held ns-l3)
+  vk-l4s (layer-while-held ns-l4)
+)
+
+(defalias
+  ;; ── Layout-Wechsel (F7) ──────────────────────────────────────────────────
+  toN (layer-switch noted)
+  toS (layer-switch noted-shift)
+  toQ (layer-switch qwertz)
+
+  ;; ── Modifier: tippen = One-Shot, halten = normal gedrückt ────────────────
+  t-su (tap-hold-press $tt $tt (one-shot $os lmet) lmet)
+  t-al (tap-hold-press $tt $tt (one-shot $os lalt) lalt)
+
+  ;; ── Mod-Tasten (Shift, Mod3, Mod4), überall gleich:
+  ;;    halten = gedrückt   1× tippen = nächstes Zeichen   2× = nächste ZWEI Zeichen
+  ;;    3× tippen ODER beide gleichartigen Tasten zusammen = feststellen (gleiche Aktion löst)
+  ;;    Die Ebenen *-2, *-held, sh2-*, shheld-* erzeugt generiere-ebenen.py (Ende der Datei).
+
+  ;; ── Noted (normal): Mod3 = Caps/Ä, Mod4 = </AltGr, nav = # halten ───────
+  m3   (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os (layer-while-held l3)) (on-press press-virtualkey vk-l3-2a) (on-press toggle-virtualkey vk-l3n))) (layer-while-held l3-held))
+  m4   (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os (layer-while-held l4)) (on-press press-virtualkey vk-l4-2a) (on-press toggle-virtualkey vk-l4n))) (layer-while-held l4-held))
+  tg-l3n (on-press toggle-virtualkey vk-l3n)
+  tg-l4n (on-press toggle-virtualkey vk-l4n)
+  tg-l3s (on-press toggle-virtualkey vk-l3s)
+  tg-l4s (on-press toggle-virtualkey vk-l4s)
+
+  ;; ── Shift (je Layout eigene Hilfsebenen); feststellen = Caps Lock ───────
+  sh-q (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os lsft) (on-press press-virtualkey vk-sh2-qwertz-a) caps)) (multi lsft (layer-while-held shheld-qwertz)))
+  sh-n (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os lsft) (on-press press-virtualkey vk-sh2-noted-a) caps)) (multi lsft (layer-while-held shheld-noted)))
+  sh-s (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os lsft) (on-press press-virtualkey vk-sh2-noted-shift-a) caps)) (multi lsft (layer-while-held shheld-noted-shift)))
+  navd (tap-hold-press $tt $tt = (layer-while-held nav))     ;; tippen = ´ (Tottaste)
+  g5   (layer-while-held l5)                                 ;; Shift in Ebene 3 = Griechisch
+
+  ;; ── Noted⇧ (Daumen) ──────────────────────────────────────────────────────
+  t3   (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os (layer-while-held ns-l3)) (on-press press-virtualkey vk-ns-l3-2a) @tg-l3s)) (layer-while-held ns-l3-held))
+  t4   (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os (layer-while-held ns-l4)) (on-press press-virtualkey vk-ns-l4-2a) @tg-l4s)) (layer-while-held ns-l4-held))
+  ;; Mod3+Mod4 = Ebene 6 (Mathematik): in Ebene 3 ist Mod4 diese Taste, in Ebene 4 ist Mod3 diese Taste
+  t6   (tap-hold-press $tt $tt (one-shot $os (layer-while-held ns-l6)) (layer-while-held ns-l6))
+  t6n  (tap-hold-press $tt $tt (one-shot $os (layer-while-held l6)) (layer-while-held l6))
+  t5   (tap-hold-press $tt $tt (one-shot $os (layer-while-held ns-l5)) (layer-while-held ns-l5))
+  ns5h (layer-while-held ns-l5)       ;; Shift in Ebene 3 = Griechisch
+  fn   (layer-while-held fn)          ;; A halten = F1–F12
+  winh (layer-while-held win)         ;; < halten = Fenster/Sway
+  navh (layer-while-held ns-nav)      ;; Y halten = Text-Navigation
+  msh  (layer-while-held maus)        ;; - halten = Maus
+
+  ;; ── Feste Modi (alle Layouts)
+  ;;    Super 2× = MAUS, 3× = FENSTER, 4× = NAV      Strg 2× = F-TASTEN
+  ;;    gleiche Folge nochmal, Esc oder 1 = zurück;  Super/Strg halten = normal
+  ;; Modus-Wechsel lösen immer auch die MAUS-Festhalter (S/D/F), sonst bleibt Super bzw. die linke Maustaste hängen
+  ln   (multi (on-press release-virtualkey vk-win) (on-press release-virtualkey vk-maus) (on-press release-virtualkey vk-fn) (on-press toggle-virtualkey vk-nav) (on-press release-virtualkey vk-zieh) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse))
+  lw   (multi (on-press release-virtualkey vk-nav) (on-press release-virtualkey vk-maus) (on-press release-virtualkey vk-fn) (on-press toggle-virtualkey vk-win) (on-press release-virtualkey vk-zieh) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse))
+  lm   (multi (on-press release-virtualkey vk-nav) (on-press release-virtualkey vk-win) (on-press release-virtualkey vk-fn) (on-press toggle-virtualkey vk-maus) (on-press release-virtualkey vk-zieh) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse))
+  lf   (multi (on-press release-virtualkey vk-nav) (on-press release-virtualkey vk-win) (on-press release-virtualkey vk-maus) (on-press toggle-virtualkey vk-fn) (on-press release-virtualkey vk-zieh) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse))
+  out  (multi (on-press release-virtualkey vk-nav) (on-press release-virtualkey vk-win) (on-press release-virtualkey vk-maus) (on-press release-virtualkey vk-fn) (on-press release-virtualkey vk-zieh) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse))
+  sup  (tap-hold-press $tt $tt (tap-dance 300 (lmet @lm @lw @ln)) lmet)
+  ctl  (tap-hold-press $tt $tt (tap-dance 300 (lctl @lf)) lctl)
+  t-cd (tap-hold-press $tt $tt (tap-dance 300 ((one-shot $os lctl) @lf)) lctl)   ;; Daumen-Strg (B)
+  rl   lrld                           ;; Config neu laden (A halten + Esc)
+
+  ;; ── Buchstaben, die unter de-xkb auf anderen Tasten liegen ───────────────
+  dz y          ;; z  (deutsche Z-Taste = US-Code y)
+  dy z          ;; y
+  ue [          ;; ü
+  oe ;          ;; ö
+  ae '          ;; ä
+  ss -          ;; ß
+
+  ;; ── Zeichen als deutsche Tastenkombinationen ─────────────────────────────
+  ell (unicode …)
+  slg (unicode ſ)
+  usc S-/            ;; _
+  lbr RA-8           ;; [
+  rbr RA-9           ;; ]
+  crt (macro grv spc)    ;; ^  (Tottaste + Leertaste)
+  exc S-1            ;; !
+  lt  102d           ;; <
+  gt  S-102d         ;; >
+  eq  S-0            ;; =
+  amp S-6            ;; &
+  bsl RA--           ;; \
+  sl  S-7            ;; /
+  lcb RA-7           ;; {
+  rcb RA-0           ;; }
+  ast S-]            ;; *
+  que S--            ;; ?
+  lp  S-8            ;; (
+  rp  S-9            ;; )
+  min /              ;; -
+  col S-.            ;; :
+  at  RA-q           ;; @
+  hsh \              ;; #
+  dol S-4            ;; $
+  pip RA-102d        ;; |
+  til RA-]           ;; ~
+  bqt (macro S-= spc)    ;; `  (Tottaste + Leertaste)
+  dgr S-=            ;; ` als Tottaste (Noted: Taste rechts neben -)
+  pls ]              ;; +
+  pct S-5            ;; %
+  dqt S-2            ;; "
+  apo S-\            ;; '
+  sem S-,            ;; ;
+
+  ;; ── Bearbeiten (deutsche Codes: Strg+Z = C-y!) ───────────────────────────
+  undo  C-y          ;; Rückgängig      (Strg+Z)
+  redo  C-S-y        ;; Wiederherstellen (Strg+Shift+Z)
+  cut   C-x
+  copy  C-c
+  paste C-v
+  find  C-f
+  back  A-left       ;; Browser zurück
+  fwd   A-right      ;; Browser vor
+  wl    C-left       ;; Wort links
+  wr    C-right      ;; Wort rechts
+  wbs   C-bspc       ;; Wort löschen
+
+  ;; ── Maus ──────────────────────────────────────────────────────────────────
+  ;; Maus: Start 1 px/20 ms (kurz tippen ≈ 4 px = fein), beschleunigt über 1,4 s auf 56 px/20 ms (lang halten = schnell)
+  mu (movemouse-accel-up 20 1400 1 56)
+  md (movemouse-accel-down 20 1400 1 56)
+  ml (movemouse-accel-left 20 1400 1 56)
+  mr (movemouse-accel-right 20 1400 1 56)
+  wu (mwheel-up   50 120)
+  wd (mwheel-down 50 120)
+  wlf (mwheel-left  50 120)
+  wrt (mwheel-right 50 120)
+  m-lg (movemouse-speed 25)     ;; halten = Maus langsam/genau
+  m-sn (movemouse-speed 300)    ;; halten = Maus schnell
+  dbl  (macro mlft 20 mlft)          ;; Doppelklick
+  tpl  (macro mlft 20 mlft 20 mlft)  ;; Dreifachklick (Absatz markieren)
+  tg-zieh (on-press toggle-virtualkey vk-zieh)
+  tg-fvs  (on-press toggle-virtualkey vk-fverschieb)
+  tg-fgr  (on-press toggle-virtualkey vk-fgroesse)
+  ;; Zeiger springen (unsichtbare Tastatur, zeiger-springen.py): MAUS verlassen, damit die Buchstaben
+  ;; bei wl-kbptr ankommen; Super+Alt+Shift+J → Skript schaltet danach per TCP zurück in MAUS.
+  kbptr (multi (on-press release-virtualkey vk-maus) (on-press release-virtualkey vk-fverschieb) (on-press release-virtualkey vk-fgroesse) (macro M-A-S-j))
+
+  ;; ── Fenster (passend zu ~/.config/sway/common.conf + scroll/config) ──────
+  w-cl  M-S-q        ;; Fenster schließen
+  w-run M-d          ;; App-Starter
+  w-trm M-ret        ;; Terminal
+  w-fs  M-f          ;; Vollbild
+  w-flt M-S-spc      ;; schwebend ↔ gekachelt
+  w-ov  M-tab        ;; Übersicht (Scroll) / Fensterliste (Sway)
+  w-beg M-home       ;; erstes Fenster (Scroll)
+  w-end M-end        ;; letztes Fenster (Scroll)
+  w-wid M-]          ;; Spalte breiter (Super+Plus, Scroll)
+  w-nar M-/          ;; Spalte schmaler (Super+Minus, Scroll)
+  tb-n  C-t          ;; neuer Tab
+  tb-x  C-w          ;; Tab schließen
+  tb-p  C-S-tab      ;; vorheriger Tab
+  tb-f  C-tab        ;; nächster Tab
+  ws-p  M-pgup       ;; vorheriger Workspace  (+Shift: Fenster mitnehmen)
+  ws-n  M-pgdn       ;; nächster Workspace    (+Shift: Fenster mitnehmen)
+  sc    M-y          ;; Scratchpad zeigen (US-Code y = deutsches z)     (+Shift: Fenster hineinlegen)
+  w-tf  M-spc        ;; Fokus schwebend ↔ gekachelt
+)
+
+;; ════════════════════════════════════════════════════════════════════════════
+;; QWERTZ: alles unverändert, nur F7 wechselt zu Noted
+;; ════════════════════════════════════════════════════════════════════════════
+(deflayer qwertz
+  esc  f1   f2   f3   f4   f5   f6   @toN f8   f9   f10  f11  f12  del
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]
+  caps a    s    d    f    g    h    j    k    l    ;    '    \    ret
+  @sh-q 102d z   x    c    v    b    n    m    ,    .    /    @sh-q
+  @ctl @sup lalt spc ralt up
+  left down rght
+  mute vold volu brdn brup pp prev next home end pgup pgdn ins prnt
+)
+
+;; ════════════════════════════════════════════════════════════════════════════
+;; NOTED (normale Position) – wie offizielles de(noted)
+;;   Zahlenreihe: 1 … 0 - `      Oben:  z y u a q p b m l f j ß
+;;   Mitte: c s i e o d t n r h  Unten (ab Y): v x ü ä ö w g , . k
+;;   Mod3 = Caps und Ä   Mod4 = < und AltGr   # halten = nav (tippen = ´)
+;; ════════════════════════════════════════════════════════════════════════════
+;; ════════════════════════════════════════════════════════════════════════════
+;; QWERTY (US): Tasten unverändert wie QWERTZ, xkb steht dabei auf "us"
+;;   (umgestellt von ~/.config/sway/scripts/layout-sync.py). F7 = zurück zu QWERTZ.
+;; ════════════════════════════════════════════════════════════════════════════
+(deflayer qwerty
+  esc  f1   f2   f3   f4   f5   f6   @toQ f8   f9   f10  f11  f12  del
+  grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+  tab  q    w    e    r    t    y    u    i    o    p    [    ]
+  caps a    s    d    f    g    h    j    k    l    ;    '    \    ret
+  @sh-q 102d z   x    c    v    b    n    m    ,    .    /    @sh-q
+  @ctl @sup lalt spc ralt up
+  left down rght
+  mute vold volu brdn brup pp prev next home end pgup pgdn ins prnt
+)
+
+(deflayer noted
+  esc  f1   f2   f3   f4   f5   f6   @toS f8   f9   f10  f11  f12  del
+  grv  1    2    3    4    5    6    7    8    9    0    @min @dgr bspc
+  tab  @dz  @dy  u    a    q    p    b    m    l    f    j    @ss
+  @m3  c    s    i    e    o    d    t    n    r    h    @m3  @navd ret
+  @sh-n @m4 v    x    @ue  @ae  @oe  w    g    ,    .    k    @sh-n
+  @ctl @sup lalt spc @m4 up
+  left down rght
+  mute vold volu brdn brup pp prev next home end pgup pgdn ins prnt
+)
+
+;; ── Ebene 3 (Noted) ─────────────────────────────────────────────────────────
+;;   oben:  …  _  [  ]  ^  !  <  >  =  &  @  ſ
+;;   mitte: \  /  {  }  *  ?  (  )  -  :
+;;   unten: #  $  |  ~  `  +  %  "  '  ;          Shift dazu = Griechisch
+(deflayer l3
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ @ell @usc @lbr @rbr @crt @exc @lt @gt @eq @amp @at @slg
+  _ @bsl @sl @lcb @rcb @ast @que @lp @rp @min @col _ _ _
+  @g5 @t6n @hsh @dol @pip @til @bqt @pls @pct @dqt @apo @sem @g5
+  _ _ _ _ @t6n _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 4 (Noted): Navigation links, Ziffernblock rechts ──────────────────
+;;   Zahlen: – – – – – – – Tab / * -
+;;   oben:  Bild↑ ⌫  ↑  Entf Bild↓ –   7 8 9 + - ;
+;;   mitte: Pos1  ←  ↓  →    Ende  –   4 5 6 .
+;;   unten: Esc  Tab Einf ⏎  Rückg :   1 2 3 ,       Leertaste = 0
+(deflayer l4
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX tab @sl @ast @min XX _
+  _ pgup bspc up del pgdn XX 7 8 9 @pls @min @sem
+  @t6n home left down rght end XX 4 5 6 . @t6n _ _
+  _ _ esc tab ins ret @undo @col 1 2 3 , _
+  _ _ _ 0 _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 5: Griechisch (Noted) ─────────────────────────────────────────────
+(deflayer l5
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ (unicode ζ) (unicode υ) XX (unicode α) (unicode ϕ) (unicode π) (unicode β) (unicode μ) (unicode λ) (unicode φ) (unicode θ) (unicode ς)
+  _ (unicode χ) (unicode σ) (unicode ι) (unicode ε) (unicode ο) (unicode δ) (unicode τ) (unicode ν) (unicode ρ) (unicode ψ) _ _ _
+  _ _ XX (unicode ξ) XX (unicode η) (unicode ϵ) (unicode ω) (unicode γ) (unicode ϱ) (unicode ϑ) (unicode κ) _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── nav (Noted, # halten): Text-Navigation ──────────────────────────────────
+;;   links: A S D F = Super Alt Shift Strg (halten, für Markieren/Wortsprung)
+;;          oben Esc Suchen Zurück Vor   unten Rückg. Ausschn. Kopieren Einfügen Wiederh.
+;;   rechts: I = ↑, J K L = ← ↓ →, U/O = Pos1/Ende, Z/H = Bild↑/Bild↓, P = Entf, Ö = ⌫
+(deflayer nav
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ esc @find @back @fwd XX pgup home up end del XX XX
+  _ lmet lalt lsft lctl XX pgdn left down rght bspc _ _ _
+  _ _ @undo @cut @copy @paste @redo XX @wl XX @wr @wbs _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ════════════════════════════════════════════════════════════════════════════
+;; NOTED⇧: eine Reihe HOCH und eine Spalte nach RECHTS
+;;   Zahlenreihe  2 … ⌫  : z y u a q p b m l f j ß
+;;   Obere Reihe  W … Ü  : c s i e o d t n r h        (Grundreihe der Finger)
+;;   Grundreihe   S … Ä  : v x ü ä ö w g , . k
+;;   Spalte unter j (+ #):  + = Backspace,  # = Enter
+;;   Freie Spalte links (1 Q A):  1 = Esc,  Q = Tab,  A halten = F1–F12
+;;   Gewohnte Plätze ^, Tab, Enter sind stumm (nur die verschobenen 1, Q, # gelten)
+;;   Caps = Ebene 3 (wie ,)   AltGr = Ebene 4 (wie .)   – wie bei Neo
+;;   Daumenreihe (eine Spalte rechts):
+;;     < halten = Fenster   Y halten = Text-Navigation   X = gesperrt
+;;     C = Alt   V = Super   B = Strg   N = Leertaste   M = Shift   , = Ebene 3
+;;     . = Ebene 4   / = Griechisch   rechtes Shift-Feld = Maus (halten)
+;;   Shift + Mod3 = Ebene 5 (Griechisch)   Mod3 + Mod4 = Ebene 6 (Mathematik)
+;;   Super: halten = Super, 2× = MAUS-Modus, 3× = FENSTER-Modus, 4× = NAV-Modus
+;;   Strg (links unten oder Daumen B): halten = Strg, 2× = F-TASTEN-Modus
+;; ════════════════════════════════════════════════════════════════════════════
+(deflayer noted-shift
+  esc f1 f2 f3 f4 f5 f6 @toQ f8 f9 f10 f11 bspc ret
+  XX esc @dz @dy u a q p b m l f j @ss
+  XX tab c s i e o d t n r h bspc
+  @t3 @fn v x @ue @ae @oe w g , . k ret XX
+  @sh-s @winh @navh XX @t-al @t-su @t-cd spc @sh-s @t3 @t4 @t5 @msh
+  @ctl @sup lalt spc @t4 up
+  left down rght
+  mute vold volu brdn brup pp prev next home end pgup pgdn ins prnt
+)
+
+;; ── Ebene 3 (Noted⇧) ────────────────────────────────────────────────────────
+(deflayer ns-l3
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ @ell @usc @lbr @rbr @crt @exc @lt @gt @eq @amp @at @slg
+  _ _ @bsl @sl @lcb @rcb @ast @que @lp @rp @min @col _
+  _ _ @hsh @dol @pip @til @bqt @pls @pct @dqt @apo @sem _ _
+  @ns5h _ _ _ _ _ _ _ @ns5h _ @t6 _ _
+  _ _ _ _ @t6 _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 4 (Noted⇧): Navigation links, Ziffernblock rechts ─────────────────
+;;   Ziffern liegen senkrecht übereinander: 7 8 9 auf 8 9 0, 4 5 6 auf I O P,
+;;   1 2 3 auf K L Ö, 0 auf der Daumen-Leertaste.  F9–F12 = Tab / * -
+(deflayer ns-l4
+  _ _ _ _ _ _ _ _ _ tab @sl @ast @min _
+  _ _ pgup bspc up del pgdn XX 7 8 9 @pls @min @sem
+  _ _ home left down rght end XX 4 5 6 . _
+  @t6 _ esc tab ins ret @undo @col 1 2 3 , _ _
+  _ _ _ _ _ _ _ 0 _ @t6 _ _ _
+  _ _ _ 0 _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 5: Griechisch (Noted⇧) ────────────────────────────────────────────
+(deflayer ns-l5
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (unicode ζ) (unicode υ) XX (unicode α) (unicode ϕ) (unicode π) (unicode β) (unicode μ) (unicode λ) (unicode φ) (unicode θ) (unicode ς)
+  _ _ (unicode χ) (unicode σ) (unicode ι) (unicode ε) (unicode ο) (unicode δ) (unicode τ) (unicode ν) (unicode ρ) (unicode ψ) _
+  _ _ XX (unicode ξ) XX (unicode η) (unicode ϵ) (unicode ω) (unicode γ) (unicode ϱ) (unicode ϑ) (unicode κ) _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Text-Navigation (Noted⇧, Y halten) ──────────────────────────────────────
+;;   links (kleiner Finger hält Y):  E R T Z = Alt Shift Strg Super (halten)
+;;          oben 3 4 5 6 = Esc Suchen Zurück Vor
+;;          unten D F G H J = Rückg. Ausschn. Kopieren Einfügen Wiederh.
+;;   rechts: 9 = ↑, I O P = ← ↓ →, 8/0 = Pos1/Ende, 7/U = Bild↑/Bild↓,
+;;           ß = Entf, Ü = ⌫, K/Ö = Wort ←/→, Ä = Wort löschen
+(deflayer ns-nav
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ XX esc @find @back @fwd pgup home up end del XX _
+  _ _ XX lalt lsft lctl lmet pgdn left down rght bspc _
+  _ _ XX @undo @cut @copy @paste @redo @wl XX @wr @wbs _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Fenster / Sway & Scroll (Noted⇧, < halten) ──────────────────────────────
+;;   links:  2 = schließen, 3 = Starter, 4 = Terminal, 5 = Vollbild, 6 = schwebend
+;;           W–Z = Workspace 1–5, S–H = Workspace 6–10   (+ Shift = Fenster dorthin)
+;;   rechts: 7 = Übersicht, 8/0 = erstes/letztes Fenster, 9 = Fokus ↑,
+;;           I O P = Fokus ← ↓ →, K L Ö = Fenster ← ↓ → schieben, ß = Fenster ↑ schieben
+;;           Ü / Ä = Spalte breiter / schmaler (Scroll)
+(deflayer win
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ @w-cl @w-run @w-trm @w-fs @w-flt @w-ov @w-beg M-up @w-end M-S-up XX _
+  _ _ M-1 M-2 M-3 M-4 M-5 XX M-left M-down M-right @w-wid _
+  _ _ M-6 M-7 M-8 M-9 M-0 XX M-S-left M-S-down M-S-right @w-nar _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Maus (Noted⇧, - halten) ─────────────────────────────────────────────────
+;;   links: 4 = ↑, E R T = ← ↓ →     rechts: I O P = Klick links/mitte/rechts,
+;;   9 / L = Mausrad hoch / runter
+(deflayer maus
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ XX XX @mu XX XX XX XX @wu XX XX XX _
+  _ _ XX @ml @md @mr XX XX mlft mmid mrgt XX _
+  _ _ XX XX XX XX XX XX XX @wd XX XX _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── F-Tasten (Noted⇧, A halten): F1–F12 auf 2 … ⌫, Esc = Kanata-Config neu laden
+(deflayer fn
+  @rl _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
+  _ _ XX XX XX XX XX XX XX XX XX XX _
+  _ _ XX XX XX XX XX XX XX XX XX XX _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ════════════════════════════════════════════════════════════════════════════
+;; FESTE MODI (Noted⇧) – bleiben aktiv, bis du sie verlässt.
+;;   Rein:  Super 2× = Maus, 3× = Fenster, 4× = Navigation; Strg 2× = F-Tasten
+;;   Raus:  dieselbe Folge nochmal, oder Esc-Taste / 1
+;;   Gleiches Bewegungskreuz in beiden: 9 = ↑, I O P = ← ↓ →
+;;   Daumen (Shift, Strg, Leertaste …) funktionieren normal weiter.
+;; ════════════════════════════════════════════════════════════════════════════
+
+;; ── NAV-Modus (4× Super): Cursor (rechts), Modifier + Bearbeiten (links) ───────
+;;   3 4 5 6 = Esc Suchen Zurück Vor     E R T Z = Alt Shift Strg Super (halten)
+;;   D F G H J = Rückg. Ausschn. Kopieren Einfügen Wiederh.
+;;   7/U = Bild↑/↓  8/0 = Pos1/Ende  K/Ö = Wort ←/→  ß = Entf  Ü/Ä = ⌫ / Wort-⌫
+(deflayer fest-nav
+  @out _ _ _ _ _ _ _ _ _ _ _ _ _
+  @out @out XX esc @find @back @fwd pgup home up end del XX _
+  _ _ XX lalt lsft lctl lmet pgdn left down rght bspc _
+  _ _ XX @undo @cut @copy @paste @redo @wl XX @wr @wbs _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Fenster-Modus (3× Super): jede Fenster-/Gesten-Funktion ohne Super ──────
+;;   REGEL: Kreuz (9 / I O P) = Fokus · +Shift = verschieben · +Strg = Größe
+;;   2 schließen  3 Starter  4 Terminal  5 Vollbild  6 schwebend  7 Übersicht (+Shift: alle)
+;;   8/0 = erstes/letztes Fenster   ß = Fokus schwebend↔gekachelt   ´ / ⌫ = Tab neu / zu
+;;   W–Z = Workspace 1–5   S–H = 6–10   (+Shift = Fenster dorthin)
+;;   U/J = Tab ←/→   K/Ö = Workspace ←/→ (+Shift: Fenster mit)   L = Scratchpad (+Shift: hinein)
+;;   Ü/Ä = breiter/schmaler (+Shift: höher/niedriger, +Alt: Zoom in Scroll)
+(deflayer fest-win
+  @out _ _ _ _ _ _ _ _ _ _ _ _ _
+  @out @out @w-cl @w-run @w-trm @w-fs @w-flt @w-ov @w-beg M-up @w-end @w-tf @tb-n @tb-x
+  _ _ M-1 M-2 M-3 M-4 M-5 @tb-p M-left M-down M-right @w-wid _
+  _ _ M-6 M-7 M-8 M-9 M-0 @tb-f @ws-p @sc @ws-n @w-nar _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Maus-Modus (2× Super): Maus komplett per Tastatur ───────────────────────
+;;   Kreuz (9 / I O P) = Zeiger ↑ ← ↓ →     7/U = Rad ↑/↓     K/Ö = Rad ←/→
+;;   T = Linksklick (Zeigefinger)  R = Mitte  E = Rechtsklick  (halten = ziehen)
+;;   W halten = langsam/genau   Z halten = schnell
+;;   Daumen wie immer: Super halten + T ziehen = Fenster verschieben usw.
+;;   Zusätzlich – Klick-Extras und alle Gesten (wie FENSTER-Modus, wo frei):
+;;     3 = Esc   4 = Übersicht   5 / 6 = Maus zurück / vor
+;;     8 / 0 = Workspace ← / →   ß = Vollbild   ´ = schwebend   Ü / Ä = breiter / schmaler   L = Scratchpad
+;;     S = Fenster verschieben an/aus   D = Fenstergröße an/aus   F = Ziehen an/aus (linke Taste fest)
+;;     G = Doppelklick   H = Dreifachklick   J = Zeiger springen (Buchstabenraster, wl-kbptr)
+(deflayer fest-maus
+  @out _ _ _ _ _ _ _ _ _ _ _ _ _
+  @out @out XX esc @w-ov mbck mfwd @wu @ws-p @mu @ws-n @w-fs @w-flt _
+  _ _ @m-lg mrgt mmid mlft @m-sn @wd @ml @md @mr @w-wid _
+  _ _ @tg-fvs @tg-fgr @tg-zieh @dbl @tpl @kbptr @wlf @sc @wrt @w-nar _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── F-Tasten-Modus (2× Strg): F1–F12 ohne Halten ─────────────────────────────
+;;   Zahlenreihe 2 … ⌫ = F1 … F12 (wie A halten)
+;;   ODER als Block wie der Ziffernblock auf Ebene 4:
+;;       8 9 0 = F7 F8 F9     I O P = F4 F5 F6     K L Ö = F1 F2 F3     Leertaste (N) = F10
+;;   E R T Z = Alt Shift Strg Super halten (für Alt+F4, Strg+F5, Shift+F10 …)
+(deflayer fest-fn
+  @out _ _ _ _ _ _ _ _ _ _ _ _ _
+  @out @out f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
+  _ _ XX lalt lsft lctl lmet XX f4 f5 f6 XX _
+  _ _ XX XX XX XX XX XX f1 f2 f3 XX _ _
+  _ _ _ _ _ _ _ f10 _ _ _ _ _
+  _ _ _ f10 _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 6: Mathematik (Mod3 + Mod4, Noted⇧) ───────────────────────────────
+;;   Mod3 halten + Mod4 (oder umgekehrt). Belegung = Noted-Ebene 7 (xkeyboard-config de(noted)),
+;;   auf die Noted⇧-Positionen übertragen. Unbelegt = XX.
+(deflayer ns-l6
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (unicode ℤ) (unicode ℵ) RA-S-comm (unicode ∀) (unicode ℚ) (unicode Π) (unicode ∂) (unicode ↦) (unicode Λ) (unicode Φ) (unicode Θ) (unicode ∘)
+  _ _ (unicode ℂ) (unicode Σ) (unicode ∫) (unicode ∃) (unicode ∈) (unicode Δ) (unicode ∇) (unicode ℕ) (unicode ℝ) (unicode Ψ) _
+  _ _ (unicode √) (unicode Ξ) (unicode ∪) (unicode ∩) (unicode ⊂) RA-S-q (unicode Γ) (unicode ⇐) (unicode ⇔) (unicode ⇒) _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ── Ebene 6: Mathematik (Mod3 + Mod4, Noted) ────────────────────────────────
+(deflayer l6
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  RA-j RA-6 (unicode ∨) (unicode ∧) (unicode ⊥) (unicode ∡) (unicode ∥) RA-i (unicode ∞) (unicode ∝) (unicode ∅) XX XX _
+  _ (unicode ℤ) (unicode ℵ) RA-S-comm (unicode ∀) (unicode ℚ) (unicode Π) (unicode ∂) (unicode ↦) (unicode Λ) (unicode Φ) (unicode Θ) (unicode ∘)
+  _ (unicode ℂ) (unicode Σ) (unicode ∫) (unicode ∃) (unicode ∈) (unicode Δ) (unicode ∇) (unicode ℕ) (unicode ℝ) (unicode Ψ) _ _ _
+  _ _ (unicode √) (unicode Ξ) (unicode ∪) (unicode ∩) (unicode ⊂) RA-S-q (unicode Γ) (unicode ⇐) (unicode ⇔) (unicode ⇒) _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; >>> GENERIERT von generiere-ebenen.py – nicht von Hand ändern
+
+(defvirtualkeys
+  vk-l3-2a (layer-while-held l3-2a)
+  vk-l3-2b (layer-while-held l3-2b)
+  vk-l4-2a (layer-while-held l4-2a)
+  vk-l4-2b (layer-while-held l4-2b)
+  vk-ns-l3-2a (layer-while-held ns-l3-2a)
+  vk-ns-l3-2b (layer-while-held ns-l3-2b)
+  vk-ns-l4-2a (layer-while-held ns-l4-2a)
+  vk-ns-l4-2b (layer-while-held ns-l4-2b)
+  vk-sh2-qwertz-a (layer-while-held sh2-qwertz-a)
+  vk-sh2-qwertz-b (layer-while-held sh2-qwertz-b)
+  vk-sh2-noted-a (layer-while-held sh2-noted-a)
+  vk-sh2-noted-b (layer-while-held sh2-noted-b)
+  vk-sh2-noted-shift-a (layer-while-held sh2-noted-shift-a)
+  vk-sh2-noted-shift-b (layer-while-held sh2-noted-shift-b)
+)
+
+;; l3: 2× getippt – noch 2 Zeichen
+(deflayer l3-2a
+  (multi (on-press release-virtualkey vk-l3-2a) (on-press release-virtualkey vk-l3-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ (multi (macro (unicode …)) (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft / (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt 8 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt 9 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi (macro grv spc) (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 1 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi 102d (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 102d (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 0 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 6 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt q (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi (macro (unicode ſ)) (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b))
+  _ (multi ralt - (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 7 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt 7 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt 0 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft ] (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft - (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 8 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 9 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi / (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft . (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) _ _ _
+  _ _ (multi \ (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 4 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt 102d (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ralt ] (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi (macro S-= spc) (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi ] (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 5 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft 2 (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft \ (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) (multi lsft , (on-press release-virtualkey vk-l3-2a) (on-press press-virtualkey vk-l3-2b)) _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; l3: 2× getippt – noch 1 Zeichen
+(deflayer l3-2b
+  (multi (on-press release-virtualkey vk-l3-2a) (on-press release-virtualkey vk-l3-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ (multi (macro (unicode …)) (on-press release-virtualkey vk-l3-2b)) (multi lsft / (on-press release-virtualkey vk-l3-2b)) (multi ralt 8 (on-press release-virtualkey vk-l3-2b)) (multi ralt 9 (on-press release-virtualkey vk-l3-2b)) (multi (macro grv spc) (on-press release-virtualkey vk-l3-2b)) (multi lsft 1 (on-press release-virtualkey vk-l3-2b)) (multi 102d (on-press release-virtualkey vk-l3-2b)) (multi lsft 102d (on-press release-virtualkey vk-l3-2b)) (multi lsft 0 (on-press release-virtualkey vk-l3-2b)) (multi lsft 6 (on-press release-virtualkey vk-l3-2b)) (multi ralt q (on-press release-virtualkey vk-l3-2b)) (multi (macro (unicode ſ)) (on-press release-virtualkey vk-l3-2b))
+  _ (multi ralt - (on-press release-virtualkey vk-l3-2b)) (multi lsft 7 (on-press release-virtualkey vk-l3-2b)) (multi ralt 7 (on-press release-virtualkey vk-l3-2b)) (multi ralt 0 (on-press release-virtualkey vk-l3-2b)) (multi lsft ] (on-press release-virtualkey vk-l3-2b)) (multi lsft - (on-press release-virtualkey vk-l3-2b)) (multi lsft 8 (on-press release-virtualkey vk-l3-2b)) (multi lsft 9 (on-press release-virtualkey vk-l3-2b)) (multi / (on-press release-virtualkey vk-l3-2b)) (multi lsft . (on-press release-virtualkey vk-l3-2b)) _ _ _
+  _ _ (multi \ (on-press release-virtualkey vk-l3-2b)) (multi lsft 4 (on-press release-virtualkey vk-l3-2b)) (multi ralt 102d (on-press release-virtualkey vk-l3-2b)) (multi ralt ] (on-press release-virtualkey vk-l3-2b)) (multi (macro S-= spc) (on-press release-virtualkey vk-l3-2b)) (multi ] (on-press release-virtualkey vk-l3-2b)) (multi lsft 5 (on-press release-virtualkey vk-l3-2b)) (multi lsft 2 (on-press release-virtualkey vk-l3-2b)) (multi lsft \ (on-press release-virtualkey vk-l3-2b)) (multi lsft , (on-press release-virtualkey vk-l3-2b)) _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; l3: gehalten – andere Taste derselben Art stellt fest
+(deflayer l3-held
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX XX XX XX XX XX _
+  _ @ell @usc @lbr @rbr @crt @exc @lt @gt @eq @amp @at @slg
+  @tg-l3n @bsl @sl @lcb @rcb @ast @que @lp @rp @min @col @tg-l3n _ _
+  @g5 @t6n @hsh @dol @pip @til @bqt @pls @pct @dqt @apo @sem @g5
+  _ _ _ _ @t6n _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; l4: 2× getippt – noch 2 Zeichen
+(deflayer l4-2a
+  (multi (on-press release-virtualkey vk-l4-2a) (on-press release-virtualkey vk-l4-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX (multi tab (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi lsft 7 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi lsft ] (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi / (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) XX _
+  _ (multi pgup (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi bspc (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi up (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi del (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi pgdn (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) XX (multi 7 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 8 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 9 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi ] (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi / (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi lsft , (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b))
+  _ (multi home (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi left (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi down (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi rght (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi end (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) XX (multi 4 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 5 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 6 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi . (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) _ _ _
+  _ _ (multi esc (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi tab (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi ins (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi ret (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi lctl y (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi lsft . (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 1 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 2 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi 3 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) (multi , (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) _
+  _ _ _ (multi 0 (on-press release-virtualkey vk-l4-2a) (on-press press-virtualkey vk-l4-2b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; l4: 2× getippt – noch 1 Zeichen
+(deflayer l4-2b
+  (multi (on-press release-virtualkey vk-l4-2a) (on-press release-virtualkey vk-l4-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX (multi tab (on-press release-virtualkey vk-l4-2b)) (multi lsft 7 (on-press release-virtualkey vk-l4-2b)) (multi lsft ] (on-press release-virtualkey vk-l4-2b)) (multi / (on-press release-virtualkey vk-l4-2b)) XX _
+  _ (multi pgup (on-press release-virtualkey vk-l4-2b)) (multi bspc (on-press release-virtualkey vk-l4-2b)) (multi up (on-press release-virtualkey vk-l4-2b)) (multi del (on-press release-virtualkey vk-l4-2b)) (multi pgdn (on-press release-virtualkey vk-l4-2b)) XX (multi 7 (on-press release-virtualkey vk-l4-2b)) (multi 8 (on-press release-virtualkey vk-l4-2b)) (multi 9 (on-press release-virtualkey vk-l4-2b)) (multi ] (on-press release-virtualkey vk-l4-2b)) (multi / (on-press release-virtualkey vk-l4-2b)) (multi lsft , (on-press release-virtualkey vk-l4-2b))
+  _ (multi home (on-press release-virtualkey vk-l4-2b)) (multi left (on-press release-virtualkey vk-l4-2b)) (multi down (on-press release-virtualkey vk-l4-2b)) (multi rght (on-press release-virtualkey vk-l4-2b)) (multi end (on-press release-virtualkey vk-l4-2b)) XX (multi 4 (on-press release-virtualkey vk-l4-2b)) (multi 5 (on-press release-virtualkey vk-l4-2b)) (multi 6 (on-press release-virtualkey vk-l4-2b)) (multi . (on-press release-virtualkey vk-l4-2b)) _ _ _
+  _ _ (multi esc (on-press release-virtualkey vk-l4-2b)) (multi tab (on-press release-virtualkey vk-l4-2b)) (multi ins (on-press release-virtualkey vk-l4-2b)) (multi ret (on-press release-virtualkey vk-l4-2b)) (multi lctl y (on-press release-virtualkey vk-l4-2b)) (multi lsft . (on-press release-virtualkey vk-l4-2b)) (multi 1 (on-press release-virtualkey vk-l4-2b)) (multi 2 (on-press release-virtualkey vk-l4-2b)) (multi 3 (on-press release-virtualkey vk-l4-2b)) (multi , (on-press release-virtualkey vk-l4-2b)) _
+  _ _ _ (multi 0 (on-press release-virtualkey vk-l4-2b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; l4: gehalten – andere Taste derselben Art stellt fest
+(deflayer l4-held
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  XX XX XX XX XX XX XX XX tab @sl @ast @min XX _
+  _ pgup bspc up del pgdn XX 7 8 9 @pls @min @sem
+  @t6n home left down rght end XX 4 5 6 . @t6n _ _
+  _ @tg-l4n esc tab ins ret @undo @col 1 2 3 , _
+  _ _ _ 0 @tg-l4n _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l3: 2× getippt – noch 2 Zeichen
+(deflayer ns-l3-2a
+  (multi (on-press release-virtualkey vk-ns-l3-2a) (on-press release-virtualkey vk-ns-l3-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (multi (macro (unicode …)) (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft / (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt 8 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt 9 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi (macro grv spc) (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 1 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi 102d (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 102d (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 0 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 6 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt q (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi (macro (unicode ſ)) (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b))
+  _ _ (multi ralt - (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 7 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt 7 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt 0 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft ] (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft - (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 8 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 9 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi / (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft . (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) _
+  _ _ (multi \ (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 4 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt 102d (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ralt ] (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi (macro S-= spc) (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi ] (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 5 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft 2 (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft \ (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) (multi lsft , (on-press release-virtualkey vk-ns-l3-2a) (on-press press-virtualkey vk-ns-l3-2b)) _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l3: 2× getippt – noch 1 Zeichen
+(deflayer ns-l3-2b
+  (multi (on-press release-virtualkey vk-ns-l3-2a) (on-press release-virtualkey vk-ns-l3-2b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (multi (macro (unicode …)) (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft / (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt 8 (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt 9 (on-press release-virtualkey vk-ns-l3-2b)) (multi (macro grv spc) (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 1 (on-press release-virtualkey vk-ns-l3-2b)) (multi 102d (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 102d (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 0 (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 6 (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt q (on-press release-virtualkey vk-ns-l3-2b)) (multi (macro (unicode ſ)) (on-press release-virtualkey vk-ns-l3-2b))
+  _ _ (multi ralt - (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 7 (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt 7 (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt 0 (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft ] (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft - (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 8 (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 9 (on-press release-virtualkey vk-ns-l3-2b)) (multi / (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft . (on-press release-virtualkey vk-ns-l3-2b)) _
+  _ _ (multi \ (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 4 (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt 102d (on-press release-virtualkey vk-ns-l3-2b)) (multi ralt ] (on-press release-virtualkey vk-ns-l3-2b)) (multi (macro S-= spc) (on-press release-virtualkey vk-ns-l3-2b)) (multi ] (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 5 (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft 2 (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft \ (on-press release-virtualkey vk-ns-l3-2b)) (multi lsft , (on-press release-virtualkey vk-ns-l3-2b)) _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l3: gehalten – andere Taste derselben Art stellt fest
+(deflayer ns-l3-held
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ @ell @usc @lbr @rbr @crt @exc @lt @gt @eq @amp @at @slg
+  _ _ @bsl @sl @lcb @rcb @ast @que @lp @rp @min @col _
+  @tg-l3s _ @hsh @dol @pip @til @bqt @pls @pct @dqt @apo @sem _ _
+  @ns5h _ _ _ _ _ _ _ @ns5h @tg-l3s @t6 _ _
+  _ _ _ _ @t6 _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l4: 2× getippt – noch 2 Zeichen
+(deflayer ns-l4-2a
+  (multi (on-press release-virtualkey vk-ns-l4-2a) (on-press release-virtualkey vk-ns-l4-2b)) _ _ _ _ _ _ _ _ (multi tab (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi lsft 7 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi lsft ] (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi / (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) _
+  _ _ (multi pgup (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi bspc (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi up (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi del (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi pgdn (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) XX (multi 7 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 8 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 9 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi ] (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi / (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi lsft , (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b))
+  _ _ (multi home (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi left (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi down (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi rght (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi end (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) XX (multi 4 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 5 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 6 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi . (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) _
+  _ _ (multi esc (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi tab (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi ins (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi ret (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi lctl y (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi lsft . (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 1 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 2 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi 3 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) (multi , (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) _ _
+  _ _ _ _ _ _ _ (multi 0 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) _ _ _ _ _
+  _ _ _ (multi 0 (on-press release-virtualkey vk-ns-l4-2a) (on-press press-virtualkey vk-ns-l4-2b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l4: 2× getippt – noch 1 Zeichen
+(deflayer ns-l4-2b
+  (multi (on-press release-virtualkey vk-ns-l4-2a) (on-press release-virtualkey vk-ns-l4-2b)) _ _ _ _ _ _ _ _ (multi tab (on-press release-virtualkey vk-ns-l4-2b)) (multi lsft 7 (on-press release-virtualkey vk-ns-l4-2b)) (multi lsft ] (on-press release-virtualkey vk-ns-l4-2b)) (multi / (on-press release-virtualkey vk-ns-l4-2b)) _
+  _ _ (multi pgup (on-press release-virtualkey vk-ns-l4-2b)) (multi bspc (on-press release-virtualkey vk-ns-l4-2b)) (multi up (on-press release-virtualkey vk-ns-l4-2b)) (multi del (on-press release-virtualkey vk-ns-l4-2b)) (multi pgdn (on-press release-virtualkey vk-ns-l4-2b)) XX (multi 7 (on-press release-virtualkey vk-ns-l4-2b)) (multi 8 (on-press release-virtualkey vk-ns-l4-2b)) (multi 9 (on-press release-virtualkey vk-ns-l4-2b)) (multi ] (on-press release-virtualkey vk-ns-l4-2b)) (multi / (on-press release-virtualkey vk-ns-l4-2b)) (multi lsft , (on-press release-virtualkey vk-ns-l4-2b))
+  _ _ (multi home (on-press release-virtualkey vk-ns-l4-2b)) (multi left (on-press release-virtualkey vk-ns-l4-2b)) (multi down (on-press release-virtualkey vk-ns-l4-2b)) (multi rght (on-press release-virtualkey vk-ns-l4-2b)) (multi end (on-press release-virtualkey vk-ns-l4-2b)) XX (multi 4 (on-press release-virtualkey vk-ns-l4-2b)) (multi 5 (on-press release-virtualkey vk-ns-l4-2b)) (multi 6 (on-press release-virtualkey vk-ns-l4-2b)) (multi . (on-press release-virtualkey vk-ns-l4-2b)) _
+  _ _ (multi esc (on-press release-virtualkey vk-ns-l4-2b)) (multi tab (on-press release-virtualkey vk-ns-l4-2b)) (multi ins (on-press release-virtualkey vk-ns-l4-2b)) (multi ret (on-press release-virtualkey vk-ns-l4-2b)) (multi lctl y (on-press release-virtualkey vk-ns-l4-2b)) (multi lsft . (on-press release-virtualkey vk-ns-l4-2b)) (multi 1 (on-press release-virtualkey vk-ns-l4-2b)) (multi 2 (on-press release-virtualkey vk-ns-l4-2b)) (multi 3 (on-press release-virtualkey vk-ns-l4-2b)) (multi , (on-press release-virtualkey vk-ns-l4-2b)) _ _
+  _ _ _ _ _ _ _ (multi 0 (on-press release-virtualkey vk-ns-l4-2b)) _ _ _ _ _
+  _ _ _ (multi 0 (on-press release-virtualkey vk-ns-l4-2b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; ns-l4: gehalten – andere Taste derselben Art stellt fest
+(deflayer ns-l4-held
+  _ _ _ _ _ _ _ _ _ tab @sl @ast @min _
+  _ _ pgup bspc up del pgdn XX 7 8 9 @pls @min @sem
+  _ _ home left down rght end XX 4 5 6 . _
+  @t6 _ esc tab ins ret @undo @col 1 2 3 , _ _
+  _ _ _ _ _ _ _ 0 _ @t6 @tg-l4s _ _
+  _ _ _ 0 @tg-l4s _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; qwertz: Shift 2× getippt – noch 2 Zeichen
+(deflayer sh2-qwertz-a
+  (multi (on-press release-virtualkey vk-sh2-qwertz-a) (on-press release-virtualkey vk-sh2-qwertz-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  (multi lsft grv (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 1 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 2 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 3 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 4 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 5 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 6 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 7 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 8 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 9 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft 0 (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft - (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft = (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) _
+  _ (multi lsft q (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft w (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft e (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft r (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft t (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft y (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft u (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft i (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft o (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft p (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft [ (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft ] (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b))
+  _ (multi lsft a (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft s (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft d (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft f (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft g (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft h (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft j (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft k (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft l (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft ; (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft ' (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft \ (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) _
+  _ (multi lsft 102d (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft z (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft x (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft c (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft v (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft b (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft n (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft m (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft , (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft . (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) (multi lsft / (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-qwertz-a) (on-press press-virtualkey vk-sh2-qwertz-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; qwertz: Shift 2× getippt – noch 1 Zeichen
+(deflayer sh2-qwertz-b
+  (multi (on-press release-virtualkey vk-sh2-qwertz-a) (on-press release-virtualkey vk-sh2-qwertz-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  (multi lsft grv (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 1 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 2 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 3 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 4 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 5 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 6 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 7 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 8 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 9 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft 0 (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft - (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft = (on-press release-virtualkey vk-sh2-qwertz-b)) _
+  _ (multi lsft q (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft w (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft e (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft r (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft t (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft y (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft u (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft i (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft o (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft p (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft [ (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft ] (on-press release-virtualkey vk-sh2-qwertz-b))
+  _ (multi lsft a (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft s (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft d (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft f (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft g (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft h (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft j (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft k (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft l (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft ; (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft ' (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft \ (on-press release-virtualkey vk-sh2-qwertz-b)) _
+  _ (multi lsft 102d (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft z (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft x (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft c (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft v (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft b (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft n (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft m (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft , (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft . (on-press release-virtualkey vk-sh2-qwertz-b)) (multi lsft / (on-press release-virtualkey vk-sh2-qwertz-b)) _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-qwertz-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; qwertz: Shift gehalten – anderes Shift = Caps Lock
+(deflayer shheld-qwertz
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  caps _ _ _ _ _ _ _ _ _ _ _ caps
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted: Shift 2× getippt – noch 2 Zeichen
+(deflayer sh2-noted-a
+  (multi (on-press release-virtualkey vk-sh2-noted-a) (on-press release-virtualkey vk-sh2-noted-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  (multi lsft grv (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 1 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 2 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 3 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 4 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 5 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 6 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 7 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 8 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 9 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft 0 (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @min (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @dgr (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) _
+  _ (multi lsft @dz (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @dy (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft u (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft a (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft q (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft p (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft b (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft m (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft l (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft f (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft j (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @ss (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b))
+  _ (multi lsft c (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft s (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft i (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft e (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft o (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft d (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft t (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft n (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft r (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft h (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) _ _ _
+  _ _ (multi lsft v (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft x (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @ue (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @ae (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft @oe (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft w (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft g (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft , (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft . (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) (multi lsft k (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-a) (on-press press-virtualkey vk-sh2-noted-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted: Shift 2× getippt – noch 1 Zeichen
+(deflayer sh2-noted-b
+  (multi (on-press release-virtualkey vk-sh2-noted-a) (on-press release-virtualkey vk-sh2-noted-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  (multi lsft grv (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 1 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 2 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 3 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 4 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 5 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 6 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 7 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 8 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 9 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft 0 (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @min (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @dgr (on-press release-virtualkey vk-sh2-noted-b)) _
+  _ (multi lsft @dz (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @dy (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft u (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft a (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft q (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft p (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft b (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft m (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft l (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft f (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft j (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @ss (on-press release-virtualkey vk-sh2-noted-b))
+  _ (multi lsft c (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft s (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft i (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft e (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft o (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft d (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft t (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft n (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft r (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft h (on-press release-virtualkey vk-sh2-noted-b)) _ _ _
+  _ _ (multi lsft v (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft x (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @ue (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @ae (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft @oe (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft w (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft g (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft , (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft . (on-press release-virtualkey vk-sh2-noted-b)) (multi lsft k (on-press release-virtualkey vk-sh2-noted-b)) _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted: Shift gehalten – anderes Shift = Caps Lock
+(deflayer shheld-noted
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  caps _ _ _ _ _ _ _ _ _ _ _ caps
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted-shift: Shift 2× getippt – noch 2 Zeichen
+(deflayer sh2-noted-shift-a
+  (multi (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press release-virtualkey vk-sh2-noted-shift-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (multi lsft @dz (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft @dy (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft u (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft a (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft q (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft p (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft b (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft m (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft l (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft f (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft j (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ss (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b))
+  _ _ (multi lsft c (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft s (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft i (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft e (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft o (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft d (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft t (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft n (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft r (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft h (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) _
+  _ _ (multi lsft v (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft x (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ue (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ae (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft @oe (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft w (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft g (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft , (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft . (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) (multi lsft k (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) _ _
+  _ _ _ _ _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) _ _ _ _ _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press press-virtualkey vk-sh2-noted-shift-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted-shift: Shift 2× getippt – noch 1 Zeichen
+(deflayer sh2-noted-shift-b
+  (multi (on-press release-virtualkey vk-sh2-noted-shift-a) (on-press release-virtualkey vk-sh2-noted-shift-b)) _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ (multi lsft @dz (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft @dy (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft u (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft a (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft q (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft p (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft b (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft m (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft l (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft f (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft j (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ss (on-press release-virtualkey vk-sh2-noted-shift-b))
+  _ _ (multi lsft c (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft s (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft i (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft e (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft o (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft d (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft t (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft n (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft r (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft h (on-press release-virtualkey vk-sh2-noted-shift-b)) _
+  _ _ (multi lsft v (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft x (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ue (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft @ae (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft @oe (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft w (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft g (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft , (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft . (on-press release-virtualkey vk-sh2-noted-shift-b)) (multi lsft k (on-press release-virtualkey vk-sh2-noted-shift-b)) _ _
+  _ _ _ _ _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-shift-b)) _ _ _ _ _
+  _ _ _ (multi lsft spc (on-press release-virtualkey vk-sh2-noted-shift-b)) _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+
+;; noted-shift: Shift gehalten – anderes Shift = Caps Lock
+(deflayer shheld-noted-shift
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+  caps _ _ _ _ _ _ _ caps _ _ _ _
+  _ _ _ _ _ _
+  _ _ _
+  _ _ _ _ _ _ _ _ _ _ _ _ _ _
+)
+;; <<< GENERIERT

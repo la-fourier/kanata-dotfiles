@@ -1,0 +1,19 @@
+;; minimal.kbd – abgespecktes Profil für macOS/Windows (und zum ersten Ausprobieren überall).
+;;
+;; Enthält nur das Nötigste: Feststelltaste = tippen → Esc, halten → Strg.
+;; Alle anderen Tasten bleiben unverändert. Keine cmd-Aktionen, keine Linux-Pfade,
+;; keine Unicode-/Fenstermanager-Kürzel, kein TCP-Server.
+;; Das echte Profil (jhns-noted.kbd) wird dadurch NICHT ersetzt – es ist nur eine Ausweichlösung.
+
+(defcfg
+  ;; Nicht aufgeführte Tasten unverändert durchreichen
+  process-unmapped-keys yes
+)
+
+(defsrc
+  caps
+)
+
+(deflayer basis
+  (tap-hold 200 200 esc lctl)
+)
