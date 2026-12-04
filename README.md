@@ -95,7 +95,19 @@ Abgefragt an `api.github.com/repos/jtroo/kanata/releases/latest` (Stand: v1.12.0
 Release (schützt vor kaputtem Download, nicht vor einem kompromittierten Release; fehlt die Datei, gibt es eine Warnung).
 Das ZIP wird in einem temporären Ordner geladen; nur die gewählte Datei wird gelesen (kein Entpacken beliebiger Pfade).
 Installationsort: `~/.local/share/kanata-dotfiles/bin/kanata` (Windows: `%LOCALAPPDATA%\kanata-dotfiles\bin\kanata.exe`).
-Kein `curl | bash`.
+Kein Autostart, kein Dienst.
+
+## Ein-Befehl-Installation
+
+Linux/macOS:
+```
+curl -fsSL https://raw.githubusercontent.com/la-fourier/kanata-dotfiles/main/get.sh | bash
+```
+Windows (PowerShell):
+```
+irm https://raw.githubusercontent.com/la-fourier/kanata-dotfiles/main/get.ps1 | iex
+```
+Das klont das Repo nach `~/kanata-dotfiles` (Windows: `%USERPROFILE%\kanata-dotfiles`, Ziel per `KANATA_DOTFILES_DIR`), fällt ohne git auf ein Archiv-Download zurück und führt `install` aus. Gestartet wird nicht automatisch. Wer vor dem Ausführen lesen will: `get.sh`/`get.ps1` sind kurz.
 
 ## Plattformhinweise
 
