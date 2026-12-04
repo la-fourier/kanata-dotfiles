@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+# kanata – Wrapper für Linux und macOS (Windows: kanata.ps1)
+#
+#   ./kanata install [--download]   Kanata bereitstellen (Linux: vorhandenes im PATH, sonst Release-Download)
+#   ./kanata update                 git pull --ff-only, danach neu installieren
+#   ./kanata start [profil]         Profil prüfen und Kanata MANUELL starten (Vordergrund, Strg+C beendet)
+#   ./kanata start --check [profil] nur prüfen (kanata --check), nichts starten
+#   ./kanata list                   Profile und (soweit möglich) Eingabegeräte anzeigen
+#   ./kanata path                   Pfade (Repo, Profile, Binärdatei, Standardprofil) ausgeben
+#
+# Umgebungsvariablen:
+#   KANATA_PROFILE     Standardprofil (sonst Datei ~/.config/kanata-dotfiles/profil, sonst jhns-noted)
+#   KANATA_VERSION     Release pinnen, z. B. v1.12.0 (sonst neuestes stabiles Release)
+#   KANATA_VARIANT     cmd_allowed → Binärdatei mit erlaubten cmd-Aktionen (die mitgelieferte Config braucht das NICHT)
+#   KANATA_BIN         Pfad zu einer bestimmten Kanata-Binärdatei (überschreibt alles)
+#   KANATA_PORT        optional: TCP-Port für kanata --port
+#   KANATA_LINUX_DEV   Linux: Eingabegerät statt des in der Config genannten (z. B. /dev/input/by-id/…-event-kbd)
+#
+# Es wird nichts als Dienst eingerichtet, kein Treiber, keine udev-Regel, keine Gruppe.
+
+set -euo pipefail
+
+REPO="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
+PROFILE_DIR="$REPO/konfig/kanata/profile"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/kanata-dotfiles"
+BIN_DIR="$DATA_DIR/bin"
+OWN_BIN="$BIN_DIR/kanata"
+STD_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/kanata-dotfiles/profil"
+DEFAULT_PROFILE="jhns-noted"
+GH_REPO="jtroo/kanata"
+UA="kanata-dotfiles-installer"
+
+OS="$(uname -s)"
+case "$OS" in Linux) PLAT=linux ;; Darwin) PLAT=macos ;; *) PLAT=unbekannt ;; esac
+
+fehler() { echo "Fehler: $*" >&2; exit 1; }
+info()   { echo "• $*" >&2; }
+
+valid_name() { [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]]; }
+
+arch() {
+    case "$(uname -m)" in
+        x86_64|amd64) echo x64 ;;
+        arm64|aarch64) echo arm64 ;;
+        *) fehler "Unbekannte Architektur: $(uname -m)" ;;
+    esac
+}
+
+# --- Binärdatei finden -------------------------------------------------------
+# Rückgabe: Pfad. Reihenfolge: KANATA_BIN, (nur Linux) kanata im PATH, eigene Installation.
+find_bin() {
+    if [[ -n "${KANATA_BIN:-}" ]]; then
+        [[ -x "$KANATA_BIN" ]] || fehler "KANATA_BIN ist nicht ausführbar: $KANATA_BIN"
+        echo "$KANATA_BIN"; return
+    fi
+    if [[ "$PLAT" == linux ]]; then
+        local c self
+        self="$(readlink -f -- "${BASH_SOURCE[0]}")"
+        while IFS= read -r c; do
+            [[ "$(readlink -f -- "$c")" == "$self" ]] && continue   # nicht diesen Wrapper selbst
+            echo "$c"; return
+        done < <(type -ap kanata 2>/dev/null)
+    fi
+    if [[ -x "$OWN_BIN" ]]; then echo "$OWN_BIN"; return; fi
+    return 1
+}
+
+# --- Download ----------------------------------------------------------------
+sha256_of() {
+    if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1
+    elif command -v shasum >/dev/null; then shasum -a 256 "$1" | cut -d' ' -f1
+    else fehler "Weder sha256sum noch shasum gefunden – Prüfsumme kann nicht geprüft werden."; fi
+}
+
+curl_get() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 -A "$UA" "$@"; }
+
+latest_tag() {
+    local json tag
+    json="$(curl_get "https://api.github.com/repos/$GH_REPO/releases/latest")" \
+        || fehler "GitHub-API nicht erreichbar (Netzwerk? Rate-Limit?). Alternativ: KANATA_VERSION=v1.x.y setzen."
+    tag="$(printf '%s' "$json" | grep -o '"tag_name": *"[^"]*"' | head -n1 | sed 's/.*: *"\(.*\)"/\1/')"
+    [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]] || fehler "Konnte Release-Tag nicht lesen."
+    echo "$tag"
+}
+
+download_install() {
+    command -v curl >/dev/null || fehler "curl wird benötigt."
+    [[ "$PLAT" != unbekannt ]] || fehler "Nicht unterstütztes System: $OS (Windows: kanata.ps1)"
+    local a tag asset member tmp want got
+    a="$(arch)"
+    if [[ "$PLAT" == linux && "$a" != x64 ]]; then
+        fehler "Für Linux/$a gibt es kein Release-Archiv. Bitte Paketmanager nutzen (z. B. 'sudo pacman -S kanata') oder 'cargo install kanata'."
+    fi
+    tag="${KANATA_VERSION:-$(latest_tag)}"
+    [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]] || fehler "KANATA_VERSION muss wie v1.12.0 aussehen."
+    asset="$PLAT-binaries-$a.zip"
+    member="kanata_${PLAT}_${a}"
+    [[ "${KANATA_VARIANT:-}" == cmd_allowed ]] && member="kanata_${PLAT}_cmd_allowed_${a}"
+
+    tmp="$(mktemp -d)"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$tmp'" EXIT
+    info "Lade $asset ($tag) von github.com/$GH_REPO …"
+    local base="https://github.com/$GH_REPO/releases/download/$tag"
+    curl_get -o "$tmp/$asset" "$base/$asset" || fehler "Download fehlgeschlagen: $base/$asset"
+
+    if curl_get -o "$tmp/sha256sums" "$base/sha256sums" 2>/dev/null; then
+        want="$(awk -v f="$asset" '$2==f || $2=="*"f {print $1}' "$tmp/sha256sums")"
+        [[ -n "$want" ]] || fehler "$asset steht nicht in sha256sums."
+        got="$(sha256_of "$tmp/$asset")"
+        [[ "$want" == "$got" ]] || fehler "Prüfsumme stimmt NICHT (erwartet $want, erhalten $got). Abbruch."
+        info "SHA-256 geprüft (Hinweis: Prüfsumme stammt vom selben Release, schützt vor Übertragungsfehlern, nicht vor einem kompromittierten Release)."
+    else
+        echo "WARNUNG: Keine sha256sums-Datei im Release – Download ist UNGEPRÜFT." >&2
+    fi
+
+    # Nur die gewählte Datei aus dem ZIP lesen (kein Entpacken beliebiger Pfade).
+    mkdir -p "$BIN_DIR"
+    if command -v unzip >/dev/null; then
+        unzip -p "$tmp/$asset" "$member" > "$tmp/kanata.neu" || fehler "$member nicht im Archiv."
+    elif command -v python3 >/dev/null; then
+        python3 -I -c 'import sys,zipfile
+z=zipfile.ZipFile(sys.argv[1]); sys.stdout.buffer.write(z.read(sys.argv[2]))' "$tmp/$asset" "$member" > "$tmp/kanata.neu" \
+            || fehler "$member nicht im Archiv."
+    else
+        fehler "unzip oder python3 wird zum Entpacken benötigt."
+    fi
+    [[ -s "$tmp/kanata.neu" ]] || fehler "Entpackte Datei ist leer."
+    chmod 755 "$tmp/kanata.neu"
+    mv -f "$tmp/kanata.neu" "$OWN_BIN"
+    echo "$tag $member" > "$DATA_DIR/version"
+    info "Installiert: $OWN_BIN ($("$OWN_BIN" --version 2>&1 | head -n1))"
+}
+
+cmd_install() {
+    local force=0
+    for x in "$@"; do
+        case "$x" in --download) force=1 ;; *) fehler "Unbekannte Option: $x" ;; esac
+    done
+    if [[ $force -eq 0 && "$PLAT" == linux ]] && b="$(find_bin)"; then
+        info "Vorhandenes Kanata wird genutzt: $b ($("$b" --version 2>&1 | head -n1))"
+        info "Kein Download. Erzwingen mit: ./kanata install --download"
+        return
+    fi
+    if [[ "$PLAT" == linux && $force -eq 0 ]]; then
+        echo "Tipp: Auf Arch/CachyOS ist 'sudo pacman -S kanata' die bessere Wahl; Download nur als Ausweichlösung." >&2
+    fi
+    download_install
+    if [[ "$PLAT" == macos ]]; then
+        echo "Hinweis macOS: Karabiner-VirtualHIDDevice-Treiber und Eingabeüberwachung für das Terminal/Kanata nötig (siehe README)." >&2
+    fi
+}
+
+# --- Profile -----------------------------------------------------------------
+std_profile() {
+    local p="${KANATA_PROFILE:-}"
+    if [[ -z "$p" && -r "$STD_FILE" ]]; then p="$(head -n1 "$STD_FILE" | tr -d '[:space:]')"; fi
+    echo "${p:-$DEFAULT_PROFILE}"
+}
+
+profile_file() {
+    local n="$1"
+    valid_name "$n" || fehler "Ungültiger Profilname '$n' (erlaubt: Buchstaben, Ziffern, _ und -)."
+    [[ -f "$PROFILE_DIR/$n.kbd" ]] || fehler "Profil '$n' nicht gefunden. Vorhanden: $(cd "$PROFILE_DIR" && ls *.kbd | sed 's/\.kbd$//' | tr '\n' ' ')"
+    echo "$PROFILE_DIR/$n.kbd"
+}
+
+# Schreibt eine Arbeitskopie der Config nach $2/aktiv.kbd. Die Zeile 'linux-dev' (fest verdrahtetes
+# Gerät des Surface Type Covers) wird nur behalten, wenn das Gerät existiert; sonst entfernt
+# (Kanata nimmt dann alle Tastaturen) oder durch KANATA_LINUX_DEV ersetzt.
+prepare_config() {
+    local src="$1" dir="$2" out="$2/aktiv.kbd" dev
+    if grep -qE '^[[:space:]]*linux-dev[[:space:]]' "$src"; then
+        dev=""
+        if [[ -n "${KANATA_LINUX_DEV:-}" ]]; then
+            dev="$KANATA_LINUX_DEV"
+            [[ -e "$dev" ]] || fehler "KANATA_LINUX_DEV existiert nicht: $dev"
+        else
+            dev="$(grep -E '^[[:space:]]*linux-dev[[:space:]]' "$src" | head -n1 | sed -E 's/^[[:space:]]*linux-dev[[:space:]]+//; s/[[:space:]]+$//')"
+        fi
+        if [[ "$PLAT" == linux && -e "$dev" ]]; then
+            # nur Zeile ersetzen, Rest unverändert (Gerätepfad ohne Sonderzeichen für sed absichern)
+            awk -v d="$dev" '/^[[:space:]]*linux-dev[[:space:]]/ && !done {print "  linux-dev " d; done=1; next} {print}' "$src" > "$out"
+            info "Eingabegerät: $dev"
+        else
+            grep -vE '^[[:space:]]*linux-dev[[:space:]]' "$src" > "$out"
+            if [[ "$PLAT" == linux ]]; then
+                echo "WARNUNG: Gerät '$dev' aus der Config nicht vorhanden – Kanata nimmt ALLE Tastaturen. Gezielt wählen: KANATA_LINUX_DEV=… (./kanata list)" >&2
+            fi
+        fi
+    else
+        cp "$src" "$out"
+    fi
+    echo "$out"
+}
+
+run_check() {   # $1 = Binärdatei, $2 = Config
+    timeout 30 "$1" --check --no-wait --cfg "$2" </dev/null >"$3" 2>&1 && return 0
+    sed 's/\x1b\[[0-9;]*m//g' "$3" | tail -n 30 >&2
+    return 1
+}
+
+cmd_start() {
+    local check_only=0 prof=""
+    for x in "$@"; do
+        case "$x" in
+            --check) check_only=1 ;;
+            -*) fehler "Unbekannte Option: $x" ;;
+            *) [[ -z "$prof" ]] || fehler "Nur ein Profilname erlaubt."; prof="$x" ;;
+        esac
+    done
+    prof="${prof:-$(std_profile)}"
+    local file bin tmp cfg
+    file="$(profile_file "$prof")"
+    bin="$(find_bin)" || fehler "Kein Kanata gefunden. Zuerst: ./kanata install"
+    tmp="$(mktemp -d)"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$tmp'" EXIT
+    cfg="$(prepare_config "$file" "$tmp")"
+
+    info "Profil: $prof   Kanata: $bin ($("$bin" --version 2>&1 | head -n1))"
+    run_check "$bin" "$cfg" "$tmp/check.log" || fehler "Config-Prüfung fehlgeschlagen – Kanata wird NICHT gestartet."
+    info "Config-Prüfung (kanata --check): in Ordnung."
+    if [[ $check_only -eq 1 ]]; then return 0; fi
+
+    local args=(--cfg "$cfg")
+    [[ -n "${KANATA_PORT:-}" ]] && { [[ "$KANATA_PORT" =~ ^[0-9]{1,5}$ ]] || fehler "KANATA_PORT ungültig."; args+=(--port "$KANATA_PORT"); }
+
+    local pre=()
+    case "$PLAT" in
+        linux)
+            if [[ -r /dev/uinput && -w /dev/uinput && -n "$(find /dev/input -maxdepth 1 -name 'event*' -readable 2>/dev/null | head -n1)" ]]; then
+                :   # keine Sonderrechte nötig
+            else
+                echo "Hinweis: /dev/uinput oder /dev/input/* nicht zugreifbar – starte mit sudo." >&2
+                echo "         Dauerhaft ohne sudo: Benutzer in Gruppe 'input' bzw. 'uinput' (siehe README)." >&2
+                pre=(sudo)
+            fi ;;
+        macos) pre=(sudo) ;;   # macOS: Kanata braucht Root
+    esac
+
+    echo "Starte Kanata. Beenden: Strg+C   (Notausstieg: linke Strg + Leertaste + Esc gleichzeitig)"
+    "${pre[@]}" "$bin" "${args[@]}"
+}
+
+cmd_list() {
+    echo "Profile in $PROFILE_DIR:"
+    ( cd "$PROFILE_DIR" && for f in *.kbd; do echo "  ${f%.kbd}"; done )
+    echo "Standardprofil: $(std_profile)"
+    local bin
+    if bin="$(find_bin)"; then
+        echo; echo "Eingabegeräte (kanata --list):"
+        "$bin" --list 2>&1 | sed 's/\x1b\[[0-9;]*m//g' || true
+        echo "(Keine Ausgabe/Fehler? Linux: Leserechte auf /dev/input nötig, macOS: sudo ./kanata list)"
+    else
+        echo "Kein Kanata gefunden – zuerst ./kanata install"
+    fi
+}
+
+cmd_path() {
+    echo "Repo:            $REPO"
+    echo "Profile:         $PROFILE_DIR"
+    echo "Standardprofil:  $(std_profile)   (Datei: $STD_FILE)"
+    echo "Eigene Binärdatei: $OWN_BIN"
+    if b="$(find_bin)"; then echo "Verwendet:       $b"; else echo "Verwendet:       (keine – ./kanata install)"; fi
+}
+
+cmd_update() {
+    if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        echo "Kein Git-Repository – Update der Dateien übersprungen." >&2
+    elif ! git -C "$REPO" remote | grep -q .; then
+        echo "Kein Git-Remote eingerichtet – 'git pull' übersprungen (Remote: git remote add origin <URL>)." >&2
+    elif ! git -C "$REPO" pull --ff-only; then
+        echo "git pull --ff-only fehlgeschlagen (lokale Änderungen/abweichende Historie?) – bitte manuell lösen." >&2
+    fi
+    if [[ "$PLAT" == linux ]] && find_bin >/dev/null 2>&1 && [[ ! -x "$OWN_BIN" ]]; then
+        cmd_install
+    else
+        cmd_install --download
+    fi
+}
+
+case "${1:-}" in
+    install) shift; cmd_install "$@" ;;
+    update)  shift; cmd_update ;;
+    start)   shift; cmd_start "$@" ;;
+    list)    cmd_list ;;
+    path)    cmd_path ;;
+    ""|-h|--help|help) sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+    *) fehler "Unbekannter Befehl '$1'. Siehe ./kanata --help" ;;
+esac
