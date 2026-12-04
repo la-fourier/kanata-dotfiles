@@ -47,7 +47,7 @@ Windows: `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\kanata-dotf
 | System | Zusätzlich nötig |
 |---|---|
 | **Linux** | Zugriff auf `/dev/uinput` und `/dev/input` (Gruppen/udev nach der [Kanata-Anleitung](https://github.com/jtroo/kanata/blob/main/docs/setup-linux.md)); sonst fragt der Wrapper per `sudo`. |
-| **macOS** | Karabiner-VirtualHIDDevice-Treiber und Eingabe-Berechtigungen ([Anleitung](https://github.com/jtroo/kanata/blob/main/docs/macos-setup.md)). Das Skript installiert beides nicht. |
+| **macOS** | Karabiner-VirtualHIDDevice-Treiber und Eingabe-Berechtigungen ([Anleitung](https://github.com/jtroo/kanata/blob/main/docs/setup-macos.md)). Das Skript installiert beides nicht. |
 | **Windows** | Nichts, es wird die normale `winIOv2`-Variante genutzt. |
 
 **Teststand:** auf Linux geprüft. macOS und Windows sind noch **ungetestet**. Probleme bitte als Issue melden.
