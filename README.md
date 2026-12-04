@@ -1,30 +1,60 @@
 # kanata-dotfiles
 
-Meine echte [Kanata](https://github.com/jtroo/kanata)-Konfiguration (Layout „Noted⇧“ auf dem Surface Type Cover)
-zum Mitnehmen: `git clone`, ein Befehl, Kanata **manuell** starten. Kein Autostart, kein Dienst, keine
-automatische Treiber-/udev-/Gruppen-Einrichtung.
+Eine fertige [Kanata](https://github.com/jtroo/kanata)-Tastaturkonfiguration zum Ausprobieren und Mitnehmen:
+das Layout **„Noted⇧“** (Noted-Anordnung, eine Reihe nach oben und eine Spalte nach rechts verschoben) mit
+Modifier-Ebenen und Modi für Maus, Fenster und Navigation, damit man die Pfeiltasten nie braucht.
+Läuft auf **Linux, macOS und Windows**. Gestartet wird **von Hand**: kein Autostart, kein Dienst, keine Treiber-Installation.
 
-## Schnellstart
+> Gebaut für mein Surface Type Cover mit deutschem Layout. Auf anderen Tastaturen geht es auch,
+> aber die Belegung ist auf diese Tastatur zugeschnitten. Lies zuerst [`konfig/kanata/EBENEN.md`](konfig/kanata/EBENEN.md).
+> Wer nur testen will, nimmt das Profil `minimal` (Caps Lock = Esc beim Tippen, Strg beim Halten).
 
-Linux / macOS:
+## Installation in einem Befehl
+
+**Linux / macOS** (braucht `curl`, `python3`, am besten `git`):
 
 ```bash
-git clone <URL-dieses-Repos> ~/kanata-dotfiles && cd ~/kanata-dotfiles
-./kanata install          # Linux: vorhandenes kanata aus dem PATH, sonst Download; macOS: Download
-./kanata start --check    # nur Config prüfen
-./kanata start            # Standardprofil starten (Strg+C beendet)
+curl -fsSL https://raw.githubusercontent.com/la-fourier/kanata-dotfiles/main/get.sh | bash
 ```
 
-Windows (PowerShell):
+**Windows** (PowerShell):
 
 ```powershell
-git clone <URL-dieses-Repos> $HOME\kanata-dotfiles; cd $HOME\kanata-dotfiles
-.\kanata.ps1 install
-.\kanata.ps1 start -Check
-.\kanata.ps1 start minimal
+irm https://raw.githubusercontent.com/la-fourier/kanata-dotfiles/main/get.ps1 | iex
 ```
 
-Notausstieg im laufenden Kanata: linke Strg + Leertaste + Esc gleichzeitig.
+Der Befehl legt das Repo in `~/kanata-dotfiles` ab und besorgt Kanata (unter Linux wird ein schon installiertes
+`kanata` genutzt, sonst wird das offizielle Release geladen). Ein zweiter Aufruf aktualisiert alles.
+Wer nicht blind `curl | bash` ausführen will: [`get.sh`](get.sh) und [`get.ps1`](get.ps1) sind kurz und lesbar.
+
+## Starten
+
+```bash
+~/kanata-dotfiles/kanata start minimal   # erst das einfache Profil testen
+~/kanata-dotfiles/kanata start           # volle Konfiguration (jhns-noted)
+```
+
+Windows: `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\kanata-dotfiles\kanata.ps1" start minimal`
+
+- Beenden: `Strg+C` im Terminal.
+- **Notausstieg**: linke Strg + Leertaste + Esc gleichzeitig.
+- Nur die Config prüfen, ohne zu starten: `kanata start --check`.
+- Anderes Standardprofil: Profilname in `~/.config/kanata-dotfiles/profil` schreiben (Windows: `%APPDATA%\kanata-dotfiles\profil`).
+- Eigenes Layout: Profil nach `konfig/kanata/profile/<name>.kbd` kopieren und mit `kanata start <name>` starten.
+
+## Was du je nach System noch brauchst
+
+| System | Zusätzlich nötig |
+|---|---|
+| **Linux** | Zugriff auf `/dev/uinput` und `/dev/input` (Gruppen/udev nach der [Kanata-Anleitung](https://github.com/jtroo/kanata/blob/main/docs/setup-linux.md)); sonst fragt der Wrapper per `sudo`. |
+| **macOS** | Karabiner-VirtualHIDDevice-Treiber und Eingabe-Berechtigungen ([Anleitung](https://github.com/jtroo/kanata/blob/main/docs/macos-setup.md)). Das Skript installiert beides nicht. |
+| **Windows** | Nichts, es wird die normale `winIOv2`-Variante genutzt. |
+
+**Teststand:** auf Linux geprüft. macOS und Windows sind noch **ungetestet**. Probleme bitte als Issue melden.
+
+---
+
+# Ausführliche Doku
 
 ## Befehle
 
