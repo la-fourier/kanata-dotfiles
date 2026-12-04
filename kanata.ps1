@@ -137,12 +137,12 @@ function Start-Kanata {
     $bin = Find-Bin
     if (-not $bin) { Fehler 'Kein Kanata gefunden. Zuerst: .\kanata.ps1 install' }
 
-    # Arbeitskopie ohne die Linux-Zeile 'linux-dev' (fest verdrahtetes Surface-Gerät).
+    # Arbeitskopie ohne einzeilige Linux-only-Optionen (linux-dev, linux-unicode-termination, ...).
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("kanata-dotfiles-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         $cfg = Join-Path $tmp 'aktiv.kbd'
-        $zeilen = Get-Content -LiteralPath $file -Encoding UTF8 | Where-Object { $_ -notmatch '^\s*linux-dev\s' }
+        $zeilen = Get-Content -LiteralPath $file -Encoding UTF8 | Where-Object { $_ -notmatch '^\s*linux-[a-z0-9-]+\s+[^(]*$' }
         [IO.File]::WriteAllLines($cfg, [string[]]$zeilen, (New-Object Text.UTF8Encoding($false)))
 
         Info "Profil: $name   Kanata: $bin"

@@ -30,7 +30,7 @@ DEFAULT_PROFILE="jhns-noted"
 GH_REPO="jtroo/kanata"
 UA="kanata-dotfiles-installer"
 
-OS="$(uname -s)"
+OS="${KANATA_OS_TEST:-$(uname -s)}"   # KANATA_OS_TEST=Darwin nur für Tests der Strip-Logik
 case "$OS" in Linux) PLAT=linux ;; Darwin) PLAT=macos ;; *) PLAT=unbekannt ;; esac
 
 fehler() { echo "Fehler: $*" >&2; exit 1; }
@@ -170,6 +170,11 @@ profile_file() {
 # (Kanata nimmt dann alle Tastaturen) oder durch KANATA_LINUX_DEV ersetzt.
 prepare_config() {
     local src="$1" dir="$2" out="$2/aktiv.kbd" dev
+    if [[ "$PLAT" != linux ]]; then
+        # Nicht-Linux: einzeilige Linux-only-Optionen (linux-dev, linux-unicode-termination, …) entfernen.
+        grep -vE '^[[:space:]]*linux-[a-z0-9-]+[[:space:]]+[^(]*$' "$src" > "$out"
+        echo "$out"; return
+    fi
     if grep -qE '^[[:space:]]*linux-dev[[:space:]]' "$src"; then
         dev=""
         if [[ -n "${KANATA_LINUX_DEV:-}" ]]; then
@@ -178,15 +183,12 @@ prepare_config() {
         else
             dev="$(grep -E '^[[:space:]]*linux-dev[[:space:]]' "$src" | head -n1 | sed -E 's/^[[:space:]]*linux-dev[[:space:]]+//; s/[[:space:]]+$//')"
         fi
-        if [[ "$PLAT" == linux && -e "$dev" ]]; then
-            # nur Zeile ersetzen, Rest unverändert (Gerätepfad ohne Sonderzeichen für sed absichern)
+        if [[ -e "$dev" ]]; then
             awk -v d="$dev" '/^[[:space:]]*linux-dev[[:space:]]/ && !done {print "  linux-dev " d; done=1; next} {print}' "$src" > "$out"
             info "Eingabegerät: $dev"
         else
             grep -vE '^[[:space:]]*linux-dev[[:space:]]' "$src" > "$out"
-            if [[ "$PLAT" == linux ]]; then
-                echo "WARNUNG: Gerät '$dev' aus der Config nicht vorhanden – Kanata nimmt ALLE Tastaturen. Gezielt wählen: KANATA_LINUX_DEV=… (./kanata list)" >&2
-            fi
+            echo "WARNUNG: Gerät '$dev' aus der Config nicht vorhanden – Kanata nimmt ALLE Tastaturen. Gezielt wählen: KANATA_LINUX_DEV=… (./kanata list)" >&2
         fi
     else
         cp "$src" "$out"

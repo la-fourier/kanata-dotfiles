@@ -50,7 +50,7 @@ Umgebungsvariablen: `KANATA_VERSION=v1.12.0` (Release pinnen), `KANATA_VARIANT=c
 * `jhns-noted`: die echte Konfiguration (QWERTZ / QWERTY / Noted / Noted⇧, Hilfsebenen, Maus-/Fenster-/Navigationsmodi).
   Übersicht mit allen Ebenen: [konfig/kanata/EBENEN.md](konfig/kanata/EBENEN.md).
 * `minimal`: Feststelltaste = Esc (tippen) / Strg (halten), sonst nichts. Ausweichlösung für macOS/Windows
-  und zum Ausprobieren.
+  und zum Ausprobieren (Notfallprofil).
 
 Die Geräteauswahl ist **nicht automatisch**: Profil und (unter Linux) Eingabegerät wählst du selbst.
 
@@ -59,7 +59,7 @@ Die Geräteauswahl ist **nicht automatisch**: Profil und (unter Linux) Eingabege
 Geprüft am Stand dieser Kopie (der Inhalt der `.kbd` wurde nicht verändert):
 
 * `linux-dev /dev/input/by-id/usb-Microsoft_Surface_Type_Cover-event-kbd` in `defcfg`: fest verdrahtetes Gerät.
-  Der Wrapper schreibt eine **temporäre Arbeitskopie**: Existiert das Gerät, bleibt die Zeile; sonst (anderer Rechner,
+  Der Wrapper schreibt eine **temporäre Arbeitskopie**: Existiert das Gerät (Linux), bleibt die Zeile; sonst (anderer Rechner,
   macOS, Windows) wird sie entfernt und Kanata nimmt alle Tastaturen (Linux: mit Warnung). Gezielt: `KANATA_LINUX_DEV=… ./kanata start`.
 * `linux-unicode-termination space`: Linux-Option, nur dort wirksam. Unicode-Eingabe (`unicode …`, Griechisch, Mathe-Symbole)
   nutzt unter Linux Strg+Shift+U; macOS/Windows verwenden einen anderen Mechanismus – **dort ungetestet**.
@@ -71,7 +71,14 @@ Geprüft am Stand dieser Kopie (der Inhalt der `.kbd` wurde nicht verändert):
 * **Keine** `cmd`-Aktionen, **kein** TCP-Port in der Config, **keine** `/home/…`-Pfade im Code: die normale Binärdatei
   (ohne `cmd_allowed`) genügt. (Nur im Kommentar Zeile 10 steht `~/.config/kanata/EBENEN.md`.)
 
-Fazit: Auf Linux vollständig getestet; auf macOS/Windows nutzt du am sichersten `minimal` und erweiterst schrittweise.
+**Ein Profil für alle Systeme:** `jhns-noted` ist auf Linux, macOS und Windows das Standardprofil (dieselbe `.kbd`).
+Der Wrapper erzeugt bei jedem `start`/`start --check` eine temporäre Kopie. Auf macOS/Windows entfernt er darin die
+einzeiligen Linux-only-Optionen (`linux-dev`, `linux-unicode-termination`; allgemein `linux-…`-Zeilen ohne Klammer).
+Ob Kanata sie dort ohnehin ignorieren würde, steht nicht in der Doku; das Entfernen ist daher die sichere Variante.
+Die Sway-Kürzel (`M-pgdn`, `M-y`, `M-spc` …) bleiben unverändert drin und sind dort nur wirkungslos bzw. lösen
+Win-/Cmd-Kürzel aus. `minimal` bleibt als Notfallprofil (`./kanata start minimal`).
+Nur auf Linux getestet; die Strip-Logik wurde mit `KANATA_OS_TEST=Darwin ./kanata start --check` simuliert
+(nur diese Testvariable, nicht für den Alltag). macOS/Windows selbst: ungetestet.
 
 ## Welche Kanata-Binärdatei wird geladen?
 
